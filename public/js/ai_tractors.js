@@ -357,11 +357,21 @@ WW.AITractors = (function () {
       ai.yielding = false;
       ai.hornTimer = 0;
 
-      // 4. Approach from bottom along right-hand paved road, signal LEFT, and turn into Main Gate
+      // 4. Approach from bottom along right-hand paved road, signal LEFT, yield to oncoming traffic, and turn into Main Gate
       if (ai.state === "road_approach") {
         const rwp = ai.roadWaypoints[ai.roadWpIndex];
         // Turn on LEFT turn signal as tractor nears the Main Gate turn-in
         ai.turnSignal = (ai.y < gate.y + 380) ? "left" : null;
+
+        // Respect street traffic: don't rear-end northbound cars, and yield to oncoming southbound cars before turning left!
+        const carAheadNorth = ai.roadWpIndex === 0 && WW.StreetTraffic && WW.StreetTraffic.isCarAheadInLane(ai, "north");
+        const waitingOncoming = ai.roadWpIndex === 1 && ai.x > 2510 && WW.StreetTraffic && !WW.StreetTraffic.isSouthboundClear(gate.y);
+        if (carAheadNorth || waitingOncoming) {
+          ai.speed *= 0.78;
+          if (Math.abs(ai.speed) < 0.04) ai.speed = 0;
+          continue;
+        }
+
         const spd = ai.roadWpIndex === 0 ? 1.85 : 1.25;
         const dist = driveForwardToward(ai, rwp.x, rwp.y, spd);
         if (tr) updateCoupledTrailer(ai, tr);
@@ -589,7 +599,8 @@ WW.AITractors = (function () {
         ai.speed = 0;
         ai.turnSignal = "right"; // Signal right turn onto Southbound lane
         ai.waitTimer--;
-        if (ai.waitTimer <= 0) {
+        const sbClear = !WW.StreetTraffic || WW.StreetTraffic.isSouthboundClear(gate.y);
+        if (ai.waitTimer <= 0 && sbClear) {
           const road = WW.Config.ROAD || { southLaneX: 2458 };
           ai.exitWaypoints = [
             { x: 2410, y: gate.y + 42 },
@@ -602,6 +613,11 @@ WW.AITractors = (function () {
       } else if (ai.state === "exiting_gate") {
         const ewp = ai.exitWaypoints[ai.exitWpIndex];
         ai.turnSignal = ai.exitWpIndex <= 1 ? "right" : null;
+        if (ai.exitWpIndex >= 1 && WW.StreetTraffic && WW.StreetTraffic.isCarAheadInLane(ai, "south")) {
+          ai.speed *= 0.80;
+          if (Math.abs(ai.speed) < 0.04) ai.speed = 0;
+          continue;
+        }
         const spd = ai.exitWpIndex <= 1 ? 1.25 : 2.1;
         const dist = driveForwardToward(ai, ewp.x, ewp.y, spd);
         if (dist < 52) {

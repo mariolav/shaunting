@@ -309,6 +309,11 @@ WW.Renderer = {
     for (const ai of aiList) {
       this.drawRoadTractor(ctx, ai, isDark, is3D);
     }
+    if (WW.StreetTraffic) {
+      for (const car of WW.StreetTraffic.getAll()) {
+        this.drawStreetVehicle(ctx, car, isDark, is3D);
+      }
+    }
 
     // 7.5 Draw Flashing Tractor Backup Light UNDER the trailer chassis when reversing (if enabled)
     const revFlashOn = Math.floor(Date.now() / 320) % 2 === 0;
@@ -440,6 +445,62 @@ WW.Renderer = {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    ctx.restore();
+  },
+
+  drawStreetVehicle(ctx, car, isDark, is3D) {
+    const hl = car.len / 2;
+    const hw = car.wid / 2;
+    ctx.save();
+    ctx.translate(car.x, car.y);
+    ctx.rotate(car.angle);
+
+    // 3D ground shadow
+    if (is3D) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+      ctx.fillRect(-hl + 4, -hw + 5, car.len, car.wid);
+    }
+
+    // Main body
+    ctx.fillStyle = car.color;
+    ctx.strokeStyle = "#1c262f";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-hl, -hw, car.len, car.wid, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Windshield & cabin roof / pickup bed
+    if (car.kind === "pickup") {
+      // Dark truck bed at rear
+      ctx.fillStyle = "#263238";
+      ctx.fillRect(-hl + 3, -hw + 3, car.len * 0.42, car.wid - 6);
+      // Front windshield
+      ctx.fillStyle = "#81d4fa";
+      ctx.fillRect(hl * 0.22, -hw + 3, 7, car.wid - 6);
+    } else if (car.kind === "van") {
+      // Long cargo roof
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(-hl + 4, -hw + 3, car.len * 0.72, car.wid - 6);
+      ctx.fillStyle = "#81d4fa";
+      ctx.fillRect(hl - 10, -hw + 3, 6, car.wid - 6);
+    } else {
+      // Sedan / SUV windshields
+      ctx.fillStyle = "#81d4fa";
+      ctx.fillRect(hl * 0.22, -hw + 3, 7, car.wid - 6);
+      ctx.fillRect(-hl * 0.58, -hw + 3.5, 5, car.wid - 7);
+    }
+
+    // Headlights
+    ctx.fillStyle = isDark ? "#ffffff" : "#fff59d";
+    ctx.fillRect(hl - 2, -hw + 2.5, 3, 4.5);
+    ctx.fillRect(hl - 2, hw - 7, 3, 4.5);
+
+    // Tail lights (brighter red when braking!)
+    ctx.fillStyle = car.braking ? "#ff1744" : "#b71c1c";
+    ctx.fillRect(-hl - 1, -hw + 2.5, 2.5, 4.5);
+    ctx.fillRect(-hl - 1, hw - 7, 2.5, 4.5);
+
     ctx.restore();
   },
 
@@ -1332,6 +1393,13 @@ WW.Renderer = {
       }
     }
 
+    // Outside street car headlights at dusk/night
+    if (WW.StreetTraffic) {
+      for (const car of WW.StreetTraffic.getAll()) {
+        this.drawHeadlightBeam(ctx, car.x, car.y, car.angle, car.len / 2, 180, 52);
+      }
+    }
+
     // AI road tractor headlights & rear lights (on trailer rear if coupled, tractor rear if bobtail)
     for (const ai of aiList) {
       this.drawHeadlightBeam(ctx, ai.x, ai.y, ai.angle, 52, 360, 115);
@@ -1489,6 +1557,12 @@ WW.Renderer = {
       ctx.beginPath();
       ctx.arc(ai.x * sx, ai.y * sy, 3.5, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (WW.StreetTraffic) {
+      ctx.fillStyle = "#cfd8dc";
+      for (const car of WW.StreetTraffic.getAll()) {
+        ctx.fillRect(car.x * sx - 1.5, car.y * sy - 2, 3, 4);
+      }
     }
 
     ctx.fillStyle = "#00e676";

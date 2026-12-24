@@ -595,6 +595,7 @@ WW.Main = (function () {
     const hornPressed = !!(keys["KeyH"] || (pad && pad.horn));
     WW.Audio.setPlayerHorn(hornPressed);
     WW.Renderer.updateSmoke(state);
+    if (WW.StreetTraffic) WW.StreetTraffic.update(WW.AITractors.getAll(), state.trailers);
     WW.AITractors.update(state.trailers, state.truck, state.stalls, state.mission ? state.mission.targetStallId : null);
     WW.Audio.updateAITractors(WW.AITractors.getAll(), state.truck);
       checkMission();
