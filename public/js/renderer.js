@@ -279,6 +279,11 @@ WW.Renderer = {
 
     const isDark = state.lightMode === "dusk" || state.lightMode === "night";
 
+    // 6.8 Beginner Backup Guide Lasers (drawn on the yard floor under tractor & trailer)
+    if (state.beginnerMode) {
+      this.drawBackupLasers(ctx, state);
+    }
+
     // 7. Draw Spare Fleet Tractors parked by the Office (clickable to switch!) + Player Truck + AI Tractors
     if (state.officeFleet) {
       for (const ft of state.officeFleet) {
@@ -339,6 +344,98 @@ WW.Renderer = {
     if (isDark) {
       this.drawNightLighting(ctx, state, aiList);
     }
+  },
+
+  // Beginner Backup Guide Lasers:
+  // - Gold/Yellow straight lasers from each rear corner of the coupled trailer (alignment & width)
+  // - Cyan/White curved/angled lasers from each side of the tractor (shows exact reverse swing direction!)
+  drawBackupLasers(ctx, state) {
+    const truck = state.truck;
+    const spec = WW.Physics.getTruckSpec(truck);
+    const coupledTr = truck.coupledTrailerId
+      ? state.trailers.find((t) => t.id === truck.coupledTrailerId)
+      : null;
+
+    ctx.save();
+
+    // 1. TRACTOR REVERSE-PATH LASERS (left & right sides of tractor, curving with steering angle!)
+    const tHalfW = spec.width / 2;
+    const tRear = spec.length / 2;
+    const steps = 18;
+    const stepDist = 13; // ~234px total laser reach behind tractor
+    const steer = truck.steer || 0;
+    const wb = spec.wheelbase || 78;
+
+    for (const side of [-tHalfW, tHalfW]) {
+      ctx.beginPath();
+      let sx = truck.x;
+      let sy = truck.y;
+      let sa = truck.angle;
+
+      // Start at rear-left / rear-right corner of tractor
+      const startX = sx - Math.cos(sa) * tRear - Math.sin(sa) * side;
+      const startY = sy - Math.sin(sa) * tRear + Math.cos(sa) * side;
+      ctx.moveTo(startX, startY);
+
+      for (let i = 0; i < steps; i++) {
+        // Simulate backing up stepDist pixels
+        const dAng = (-stepDist / wb) * Math.tan(steer);
+        sa += dAng;
+        sx -= Math.cos(sa) * stepDist;
+        sy -= Math.sin(sa) * stepDist;
+        const px = sx - Math.cos(sa) * tRear - Math.sin(sa) * side;
+        const py = sy - Math.sin(sa) * tRear + Math.cos(sa) * side;
+        ctx.lineTo(px, py);
+      }
+
+      // Soft outer glow + crisp inner beam (high-contrast cyan-white)
+      ctx.strokeStyle = "rgba(0, 229, 255, 0.30)";
+      ctx.lineWidth = 6;
+      ctx.setLineDash([]);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(132, 255, 255, 0.92)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // 2. TRAILER REAR-ALIGNMENT LASERS (straight back from left & right sides of coupled trailer)
+    if (coupledTr) {
+      const trLen = WW.Config.TRAILER.length;
+      const trHalfW = WW.Config.TRAILER.width / 2;
+      const cosR = Math.cos(coupledTr.angle);
+      const sinR = Math.sin(coupledTr.angle);
+      const laserLen = 360; // Long enough to reach cleanly into dock doors & gravel stalls
+
+      for (const side of [-trHalfW, trHalfW]) {
+        const rx = coupledTr.x - cosR * (trLen / 2) - sinR * side;
+        const ry = coupledTr.y - sinR * (trLen / 2) + cosR * side;
+        const ex = rx - cosR * laserLen;
+        const ey = ry - sinR * laserLen;
+
+        // Soft outer glow
+        ctx.strokeStyle = "rgba(255, 202, 40, 0.28)";
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        // Crisp dashed gold laser beam
+        ctx.strokeStyle = "rgba(255, 238, 88, 0.95)";
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([12, 7]);
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+
+    ctx.restore();
   },
 
   drawTwoWayStreet(ctx, H, gate) {

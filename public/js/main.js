@@ -26,6 +26,7 @@ WW.Main = (function () {
     lightMode: "day", // "day" | "dusk" | "night"
     view3D: true,
     paused: false,
+    beginnerMode: true,
     floorType: "concrete",
     backupLightsOn: true,
     missionCount: 0,
@@ -227,7 +228,7 @@ WW.Main = (function () {
       state.paused = !state.paused;
       const pBtn = document.getElementById("btn-pause");
       if (pBtn) {
-        pBtn.textContent = state.paused ? "▶ Resume Game [P]" : "⏸ Pause Game [P]";
+        pBtn.textContent = state.paused ? "▶ Resume [P]" : "⏸ Pause [P]";
         pBtn.classList.toggle("primary", state.paused);
       }
       if (state.paused) {
@@ -245,6 +246,16 @@ WW.Main = (function () {
       pauseBtn.addEventListener("click", (e) => {
         e.target.blur();
         togglePause();
+      });
+    }
+
+    const modeBtn = document.getElementById("btn-mode");
+    if (modeBtn) {
+      modeBtn.addEventListener("click", (e) => {
+        state.beginnerMode = !state.beginnerMode;
+        e.target.textContent = state.beginnerMode ? "🎯 Mode: Beginner" : "🏆 Mode: Pro";
+        e.target.classList.toggle("active", state.beginnerMode);
+        e.target.blur();
       });
     }
 
