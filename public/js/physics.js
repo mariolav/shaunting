@@ -135,13 +135,15 @@ WW.Physics = {
       const otherCorners = this.getCorners(other.x, other.y, other.angle, trCfg.length - 4, trCfg.width - 4);
 
       if (distTruck <= 200 && this.obbOverlap(cabCorners, otherCorners)) {
-        // Grace zone when bobtail backing straight under a trailer's kingpin to hook up
+        // Grace zone when bobtail backing under a trailer's kingpin (stops cab from going all the way under!)
         if (!coupledTr && other.owner !== "ai") {
           const fw = this.getFifthWheelPos(truck);
           const kp = this.getKingpinPos(other);
           const kpDist = Math.hypot(fw.x - kp.x, fw.y - kp.y);
           const angDiff = Math.abs(this.normalizeAngle(truck.angle - other.angle));
-          if (kpDist < 65 && angDiff < 0.92) {
+          // Positive = fifth wheel is still in front of the kingpin; negative = fifth wheel went past kingpin under trailer
+          const alongTr = (fw.x - kp.x) * Math.cos(other.angle) + (fw.y - kp.y) * Math.sin(other.angle);
+          if (kpDist < 48 && alongTr > -12 && angDiff < 0.92) {
             continue;
           }
         }
@@ -172,7 +174,7 @@ WW.Physics = {
     return { hit: false };
   },
 
-  updateShuntTruck(truck, keys, trailers, padInput, aiTractors, stalls) {
+  updateShuntTruck(truck, keys, trailers, padInput, aiTractors, stalls, opts) {
     const cfg = this.getTruckSpec(truck);
     let crashed = false;
     let crashReason = "";
@@ -369,6 +371,7 @@ WW.Physics = {
         truck.x = prevTruck.x;
         truck.y = prevTruck.y;
         truck.angle = prevTruck.angle;
+        truck.lastUnhookedTrailerId = coupledTr.id;
         truck.coupledTrailerId = null;
         truck.speed = 0;
         truck.speedNotch = 0;
@@ -402,14 +405,48 @@ WW.Physics = {
       }
     }
 
-    // Decrement unhook cooldown
-    if (truck.unhookCooldown > 0) truck.unhookCooldown--;
+    // Beginner Mode: automatically stop the backup once the coupled trailer lands cleanly in its target slot!
+    if (opts && opts.beginnerMode && coupledTr && truck.speed < -0.01 && stalls && opts.missionTargetStallId) {
+      const targetStall = stalls.find((s) => s.id === opts.missionTargetStallId);
+      if (targetStall) {
+        const distToSlot = Math.hypot(coupledTr.x - targetStall.x, coupledTr.y - targetStall.y);
+        const angErr = Math.abs(this.normalizeAngle(coupledTr.angle - targetStall.angle));
+        if (distToSlot < 24 && angErr < 0.22) {
+          if (!truck.slotAutoStopped) {
+            truck.speed = 0;
+            truck.speedNotch = 0;
+            truck.slotAutoStopped = true;
+            WW.Audio.playAirBrake(0.22, false);
+          }
+        } else if (distToSlot > 36) {
+          truck.slotAutoStopped = false;
+        }
+      }
+    } else if (truck.speed > 0.02 || !coupledTr) {
+      truck.slotAutoStopped = false;
+    }
 
-    // Automatic Hookup when backing under a trailer kingpin (with crisp click + air hiss)
+    // Decrement unhook cooldown & clear lastUnhookedTrailerId once tractor pulls clear (>48px from kingpin)
+    if (truck.unhookCooldown > 0) truck.unhookCooldown--;
+    if (truck.lastUnhookedTrailerId) {
+      const lastTr = trailers.find((t) => t.id === truck.lastUnhookedTrailerId);
+      if (!lastTr) {
+        truck.lastUnhookedTrailerId = null;
+      } else {
+        const fw = this.getFifthWheelPos(truck);
+        const kp = this.getKingpinPos(lastTr);
+        if (Math.hypot(fw.x - kp.x, fw.y - kp.y) > 48) {
+          truck.lastUnhookedTrailerId = null;
+        }
+      }
+    }
+
+    // Automatic Hookup when backing under a trailer kingpin (never re-hooks to a just-unhooked trailer until you pull clear!)
     if (!truck.coupledTrailerId && (!truck.unhookCooldown || truck.unhookCooldown <= 0) && truck.speed < -0.05) {
       const fw = this.getFifthWheelPos(truck);
       for (const tr of trailers) {
         if (tr.owner === "ai") continue;
+        if (truck.lastUnhookedTrailerId === tr.id) continue;
         const kp = this.getKingpinPos(tr);
         const dist = Math.hypot(fw.x - kp.x, fw.y - kp.y);
         const angleDiff = Math.abs(this.normalizeAngle(truck.angle - tr.angle));
@@ -450,8 +487,9 @@ WW.Physics = {
         tr.lightsOn = false;
         tr.atDock = tr.y < 290;
       }
+      truck.lastUnhookedTrailerId = tr ? tr.id : null;
       truck.coupledTrailerId = null;
-      truck.unhookCooldown = 110;
+      truck.unhookCooldown = 90;
       WW.Audio.playHookup(false);
       return { action: "unhooked", trailer: tr };
     }

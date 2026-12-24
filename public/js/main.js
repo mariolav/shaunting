@@ -572,7 +572,10 @@ WW.Main = (function () {
       if (pad.spawnAIJustPressed) WW.AITractors.spawnRoadTractor(state.trailers, state.stalls, null, state.mission ? state.mission.targetStallId : null);
     }
 
-    const res = WW.Physics.updateShuntTruck(state.truck, keys, state.trailers, pad, WW.AITractors.getAll(), state.stalls);
+    const res = WW.Physics.updateShuntTruck(state.truck, keys, state.trailers, pad, WW.AITractors.getAll(), state.stalls, {
+      beginnerMode: state.beginnerMode,
+      missionTargetStallId: state.mission && !state.mission.completed ? state.mission.targetStallId : null
+    });
     if (res.crashed) {
       crashFlash = 18;
       const pen = WW.Config.ECONOMY.buildingDamagePenalty;

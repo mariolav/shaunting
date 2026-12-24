@@ -364,9 +364,9 @@ WW.Renderer = {
     const trHalfW = trCfg.width / 2;
     const steer = truck.steer || 0;
 
-    // Simulate articulated tractor + trailer backing up to trace the exact soft curve of the trailer's rear corners
-    const steps = 26;
-    const stepDist = 11; // ~286px predicted reverse arc
+    // Simulate articulated tractor + trailer backing up (subtle, compact ~140px guide arc)
+    const steps = 14;
+    const stepDist = 10; // ~140px subtle reverse guide
     const leftPts = [];
     const rightPts = [];
 
@@ -427,16 +427,16 @@ WW.Renderer = {
         ctx.lineTo(pts[i].x, pts[i].y);
       }
 
-      // Soft outer glow
-      ctx.strokeStyle = "rgba(255, 202, 40, 0.30)";
-      ctx.lineWidth = 6.5;
+      // Subtle outer glow
+      ctx.strokeStyle = "rgba(255, 202, 40, 0.16)";
+      ctx.lineWidth = 3.8;
       ctx.setLineDash([]);
       ctx.stroke();
 
-      // Crisp dashed gold laser curve
-      ctx.strokeStyle = "rgba(255, 238, 88, 0.95)";
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([10, 6]);
+      // Clean, understated dashed gold guide line
+      ctx.strokeStyle = "rgba(255, 238, 88, 0.78)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 6]);
       ctx.stroke();
     }
     ctx.setLineDash([]);
