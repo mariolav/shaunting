@@ -1,0 +1,7 @@
+services:
+  shaunting:
+    build: .
+    container_name: shaunting
+    ports:
+      - "8095:80"
+    restart: unless-stopped

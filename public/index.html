@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Westway Forwarding — Trucking Yard Simulator</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Slim Top HUD Bar (maximizes trucking yard screen!) -->
+  <header id="hud">
+    <div class="brand">
+      <svg class="sam-logo" viewBox="0 0 120 100" xmlns="http://www.w3.org/2000/svg" aria-label="Westway Forwarding Sam Logo">
+        <ellipse cx="60" cy="36" rx="52" ry="13" fill="#0d47a1" stroke="#ffffff" stroke-width="2.5"/>
+        <path d="M26 34 C28 10, 92 10, 94 34 Z" fill="#1565c0" stroke="#ffffff" stroke-width="2.5"/>
+        <text x="60" y="24" text-anchor="middle" fill="#ffffff" font-family="Arial Black, sans-serif" font-size="8.5" font-weight="900">WESTWAY</text>
+        <text x="60" y="33" text-anchor="middle" fill="#bbdefb" font-family="Arial, sans-serif" font-size="6.2" font-weight="700">FORWARDING</text>
+        <circle cx="60" cy="57" r="16" fill="#ffffff" stroke="#0d47a1" stroke-width="2.5"/>
+        <circle cx="54" cy="53" r="2.2" fill="#0d47a1"/>
+        <circle cx="66" cy="53" r="2.2" fill="#0d47a1"/>
+        <path d="M40 62 Q50 56 60 62 Q70 56 80 62 Q70 72 60 66 Q50 72 40 62 Z" fill="#0d47a1"/>
+        <g transform="translate(86, 56)">
+          <rect x="0" y="4" width="22" height="6" rx="2" fill="#0d47a1" stroke="#ffffff" stroke-width="1.5"/>
+          <rect x="2" y="10" width="7" height="12" rx="2" fill="#1565c0" stroke="#ffffff" stroke-width="1.5" transform="rotate(15 5 10)"/>
+          <circle cx="10" cy="12" r="3" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+        </g>
+      </svg>
+      <div class="brand-text">
+        <h1>WESTWAY FORWARDING</h1>
+        <span class="subtitle">Yard Shunt — Concord, ON</span>
+      </div>
+    </div>
+
+    <div id="dispatch-panel">
+      <div class="dispatch-label">DISPATCH ORDER &nbsp;•&nbsp; <span id="money-display" style="color:#b9f6ca;font-size:0.78rem;">Pay: $0</span></div>
+      <div id="mission-text">Initializing yard...</div>
+    </div>
+
+    <div class="hud-quick">
+      <button id="btn-fullscreen" class="btn primary" title="Toggle Full Screen">⛶ Full Screen</button>
+      <button id="btn-toggle-sidebar" class="btn active" title="Show/Hide Right Menu">☰ Menu</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace: Wide Trucking Yard on Left + Organized Dashboard Sidebar on Right -->
+  <div id="workspace">
+    <main id="viewport">
+      <canvas id="yard-canvas"></canvas>
+
+      <!-- Old-School CB Radio Dispatch Bubble + 10-4 Acknowledge -->
+      <div id="cb-bubble" class="hidden">
+        <div id="cb-msg-text">📻 Breaker 1-9...</div>
+        <button id="btn-10-4" class="btn primary">👍 10-4! [Enter / X]</button>
+      </div>
+
+      <!-- Bottom Status Strip -->
+      <footer id="status-bar">
+        <span id="status-truck">Speed: 0 km/h | Steer: 0°</span>
+        <span id="status-coupling">Coupling: BOBTAIL (Unhooked)</span>
+        <span id="status-ai">Gate: Clear</span>
+      </footer>
+    </main>
+
+    <!-- Right-Hand Menu & Instruments Sidebar -->
+    <aside id="side-panel">
+      <!-- 1. Controls Menu -->
+      <section class="panel-card">
+        <div class="panel-title">YARD CONTROLS</div>
+        <div class="menu-grid">
+          <button id="btn-hook" class="btn primary">Hook [Space]</button>
+          <button id="btn-dispatch" class="btn">New Dispatch</button>
+          <button id="btn-pause" class="btn span-2">⏸ Pause Game [P]</button>
+
+          <select id="select-tractor" class="btn span-2" title="Choose Tractor">
+            <option value="shunt">Shunt (1-Axle)</option>
+            <option value="peterbilt">Peterbilt 379 (2-Axle)</option>
+            <option value="white">White Boss (2-Axle)</option>
+            <option value="scania">Scania R (2-Axle)</option>
+          </select>
+
+          <button id="btn-traffic" class="btn active">Traffic: ON</button>
+          <button id="btn-ai-truck" class="btn">Spawn Tractor</button>
+
+          <button id="btn-night" class="btn">☀️ Day</button>
+          <button id="btn-floor" class="btn active">Floor: Concrete</button>
+
+          <button id="btn-3d" class="btn active">3D: ON</button>
+          <button id="btn-rev-light" class="btn active">Rev Light: ON</button>
+
+          <button id="btn-cb" class="btn active">📻 CB: ON</button>
+          <button id="btn-sound" class="btn active">🔊 Sound: ON</button>
+        </div>
+
+        <div class="menu-row">
+          <label class="vol-group" title="Engine Volume">
+            <span>Eng</span>
+            <input id="slider-engine-vol" type="range" min="0" max="240" value="150" />
+          </label>
+          <div class="zoom-group">
+            <button id="btn-zoom-out" class="btn small">−</button>
+            <span id="zoom-label">85%</span>
+            <button id="btn-zoom-in" class="btn small">+</button>
+          </div>
+        </div>
+
+        <div class="menu-toggles">
+          <button id="btn-cab" class="btn small active">Cab</button>
+          <button id="btn-steer-win" class="btn small active">Tires</button>
+          <button id="btn-map-win" class="btn small active">Map</button>
+          <button id="btn-keys-win" class="btn small active">Keys</button>
+          <button id="btn-reset" class="btn small danger">Reset</button>
+        </div>
+      </section>
+
+      <!-- 2. Front View, West-Coast Mirrors & Rear Backup Camera -->
+      <section id="cab-overlay" class="panel-card">
+        <div class="panel-title">
+          <span>FRONT VIEW &amp; MIRRORS</span>
+          <span id="cab-gear" class="badge">GEAR: N</span>
+        </div>
+        <canvas id="cab-canvas" width="312" height="190"></canvas>
+      </section>
+
+      <!-- 3. Front Tires (Wheels) + Yard Mini-Map Side-by-Side -->
+      <div class="side-row">
+        <section id="steer-overlay" class="panel-card half-card">
+          <div class="panel-title">
+            <span>WHEELS</span>
+            <span id="steer-deg-badge" class="badge">0°</span>
+          </div>
+          <canvas id="steer-canvas" width="148" height="112"></canvas>
+        </section>
+
+        <section id="map-overlay" class="panel-card half-card">
+          <div class="panel-title">
+            <span>YARD MAP</span>
+          </div>
+          <canvas id="map-canvas" width="148" height="112"></canvas>
+        </section>
+      </div>
+
+      <!-- 4. Key Assignment Reference -->
+      <section id="keys-overlay" class="panel-card">
+        <div class="panel-title">KEY &amp; CONTROLLER ASSIGNMENT</div>
+        <div class="keys-body">
+          <div><b>↑ / ↓</b> Speed &nbsp;•&nbsp; <b>Ctrl+↓</b> Slow Creep</div>
+          <div><b>A / S / D</b> Steer Left / Center / Right</div>
+          <div><b>Space</b> Hook &nbsp;•&nbsp; <b>B</b> Air Brake &nbsp;•&nbsp; <b>H</b> Horn</div>
+          <div><b>Enter</b> 10-4 Acknowledge</div>
+          <hr class="keys-sep" />
+          <div><b>Xbox L-Stick:</b> Fwd / Rev &nbsp;•&nbsp; <b>R-Stick:</b> 9–12–3 Steer</div>
+          <div><b>A</b> Hook &nbsp;•&nbsp; <b>B</b> Brake &nbsp;•&nbsp; <b>Y</b> Horn &nbsp;•&nbsp; <b>X</b> 10-4 / Cab</div>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Modular JS -->
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/radio.js"></script>
+  <script src="js/gamepad.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/ai_tractors.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/cab_view.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
