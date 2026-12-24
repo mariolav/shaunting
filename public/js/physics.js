@@ -405,20 +405,25 @@ WW.Physics = {
       }
     }
 
-    // Beginner Mode: automatically stop the backup once the coupled trailer lands cleanly in its target slot!
+    // Beginner Mode: automatically stop the backup only when the coupled trailer is ALL THE WAY back in its target slot!
     if (opts && opts.beginnerMode && coupledTr && truck.speed < -0.01 && stalls && opts.missionTargetStallId) {
       const targetStall = stalls.find((s) => s.id === opts.missionTargetStallId);
       if (targetStall) {
-        const distToSlot = Math.hypot(coupledTr.x - targetStall.x, coupledTr.y - targetStall.y);
+        const sCos = Math.cos(targetStall.angle);
+        const sSin = Math.sin(targetStall.angle);
+        // Positive = still in front of the back of the slot; <= 4 = seated all the way back!
+        const alongErr = (coupledTr.x - targetStall.x) * sCos + (coupledTr.y - targetStall.y) * sSin;
+        const latErr = Math.abs(-(coupledTr.x - targetStall.x) * sSin + (coupledTr.y - targetStall.y) * sCos);
         const angErr = Math.abs(this.normalizeAngle(coupledTr.angle - targetStall.angle));
-        if (distToSlot < 24 && angErr < 0.22) {
+
+        if (alongErr <= 4 && alongErr > -28 && latErr < 24 && angErr < 0.22) {
           if (!truck.slotAutoStopped) {
             truck.speed = 0;
             truck.speedNotch = 0;
             truck.slotAutoStopped = true;
             WW.Audio.playAirBrake(0.22, false);
           }
-        } else if (distToSlot > 36) {
+        } else if (alongErr > 18) {
           truck.slotAutoStopped = false;
         }
       }

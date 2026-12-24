@@ -582,6 +582,45 @@ WW.Renderer = {
       ctx.fill();
     }
 
+    // White painted STOP BARS at the Main Gate traffic signal intersection
+    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+    // Southbound stop bar (above gate)
+    ctx.fillRect(rx + 18, gate.y - 104, midX - rx - 24, 6);
+    // Northbound stop bar (below gate)
+    ctx.fillRect(midX + 6, gate.y + 110, (rx + rw - 18) - (midX + 6), 6);
+
+    // Automatic Gate/Road Traffic Signal Lights (turns RED when a semi-truck is turning at the gate!)
+    const sig = WW.StreetTraffic ? WW.StreetTraffic.getSignalState() : "green";
+    const isRed = sig === "red";
+    const drawSignalHead = (sx, sy) => {
+      // Pole & housing
+      ctx.fillStyle = "#263238";
+      ctx.strokeStyle = "#cfd8dc";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(sx - 9, sy - 16, 18, 32);
+      ctx.strokeRect(sx - 9, sy - 16, 18, 32);
+
+      // Red lamp (top)
+      ctx.beginPath();
+      ctx.arc(sx, sy - 7, 5, 0, Math.PI * 2);
+      ctx.fillStyle = isRed ? "#ff1744" : "#4a1414";
+      if (isRed) { ctx.shadowColor = "#ff1744"; ctx.shadowBlur = 12; }
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Green lamp (bottom)
+      ctx.beginPath();
+      ctx.arc(sx, sy + 7, 5, 0, Math.PI * 2);
+      ctx.fillStyle = !isRed ? "#00e676" : "#0e3b24";
+      if (!isRed) { ctx.shadowColor = "#00e676"; ctx.shadowBlur = 10; }
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    };
+
+    // Signal post for Southbound lane (west shoulder above gate) & Northbound lane (east shoulder below gate)
+    drawSignalHead(rx + 6, gate.y - 104);
+    drawSignalHead(rx + rw - 6, gate.y + 112);
+
     ctx.restore();
   },
 

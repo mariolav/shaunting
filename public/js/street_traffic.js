@@ -1,16 +1,18 @@
-// Westway Forwarding — Random Two-Way Outside Street Traffic (Cars, Pickups & Vans)
+// Westway Forwarding — Outside Street Traffic + Automatic Gate Traffic Signal Lights
 window.WW = window.WW || {};
 
 WW.StreetTraffic = (function () {
   const vehicles = [];
-  let spawnTimerN = 90;
-  let spawnTimerS = 140;
+  let spawnTimerN = 100;
+  let spawnTimerS = 150;
+  let roadSignal = "green"; // "green" | "red" (switches RED when a truck is turning at the Main Gate)
 
+  // Calm, realistic industrial-street speeds
   const VEHICLE_TYPES = [
-    { kind: "sedan",  len: 44, wid: 22, speed: 2.8, colors: ["#c62828", "#1565c0", "#eceff1", "#37474f", "#2e7d32", "#ef6c00", "#546e7a"] },
-    { kind: "suv",    len: 50, wid: 24, speed: 2.6, colors: ["#263238", "#cfd8dc", "#1b5e20", "#4e342e", "#0d47a1"] },
-    { kind: "pickup", len: 54, wid: 24, speed: 2.5, colors: ["#b71c1c", "#f5f5f5", "#212121", "#1565c0", "#455a64"] },
-    { kind: "van",    len: 60, wid: 25, speed: 2.3, colors: ["#ffffff", "#e0e0e0", "#ffe082", "#b0bec5"] }
+    { kind: "sedan",  len: 44, wid: 22, speed: 1.65, colors: ["#c62828", "#1565c0", "#eceff1", "#37474f", "#2e7d32", "#ef6c00", "#546e7a"] },
+    { kind: "suv",    len: 50, wid: 24, speed: 1.55, colors: ["#263238", "#cfd8dc", "#1b5e20", "#4e342e", "#0d47a1"] },
+    { kind: "pickup", len: 54, wid: 24, speed: 1.50, colors: ["#b71c1c", "#f5f5f5", "#212121", "#1565c0", "#455a64"] },
+    { kind: "van",    len: 60, wid: 25, speed: 1.40, colors: ["#ffffff", "#e0e0e0", "#ffe082", "#b0bec5"] }
   ];
 
   function pick(arr) {
@@ -22,9 +24,8 @@ WW.StreetTraffic = (function () {
     const laneX = dir === "north" ? road.northLaneX : road.southLaneX;
     const spawnY = dir === "north" ? WW.Config.WORLD_H + 70 : -70;
 
-    // Don't spawn on top of another vehicle
     for (const v of vehicles) {
-      if (v.dir === dir && Math.abs(v.y - spawnY) < 220) return;
+      if (v.dir === dir && Math.abs(v.y - spawnY) < 250) return;
     }
 
     const tmpl = pick(VEHICLE_TYPES);
@@ -37,39 +38,93 @@ WW.StreetTraffic = (function () {
       x: laneX,
       y: spawnY,
       angle: dir === "north" ? -Math.PI / 2 : Math.PI / 2,
-      maxSpeed: tmpl.speed + (Math.random() - 0.5) * 0.45,
+      maxSpeed: tmpl.speed + (Math.random() - 0.5) * 0.25,
       speed: tmpl.speed,
       braking: false
     });
   }
 
-  // Check if an AI tractor or its trailer is occupying the road ahead of a street car
+  // Determine whether the Main Gate traffic signal should hold road traffic (RED) for a turning truck
+  function computeGateSignal(aiTractors, trailers) {
+    const gateY = WW.Config.GATE.y;
+    for (const ai of aiTractors) {
+      // Incoming truck nearing or turning into Main Gate
+      if (ai.state === "road_approach" && ai.y < gateY + 280) {
+        return "red";
+      }
+      // Truck waiting at gate to exit, or actively turning out onto the road
+      if (ai.state === "gate_out_wait" && ai.waitTimer < 60) {
+        return "red";
+      }
+      if (ai.state === "exiting_gate" && ai.y < gateY + 180) {
+        return "red";
+      }
+      // Any trailer still sticking out across the outside road
+      if (ai.trailerId) {
+        const tr = trailers.find((t) => t.id === ai.trailerId);
+        if (tr && tr.x > 2280 && Math.abs(tr.y - gateY) < 220) {
+          return "red";
+        }
+      }
+    }
+    return "green";
+  }
+
+  // Stop at the Main Gate red signal line (before entering the gate intersection)
+  function isStoppedAtRedLight(v) {
+    if (roadSignal !== "red") return false;
+    const gateY = WW.Config.GATE.y;
+    if (v.dir === "south") {
+      // Stop line is at gateY - 105 (cars approaching from above stop cleanly before the driveway)
+      const stopY = gateY - 105;
+      const dist = stopY - (v.y + v.len / 2);
+      if (dist > -12 && dist < 115) return true;
+    } else {
+      // Northbound stop line is at gateY + 115
+      const stopY = gateY + 115;
+      const dist = (v.y - v.len / 2) - stopY;
+      if (dist > -12 && dist < 115) return true;
+    }
+    return false;
+  }
+
+  // Full multi-point check along both the AI tractor AND the entire 53' trailer so no car EVER goes under a trailer!
   function isBlockedByRig(v, aiTractors, trailers) {
-    const lookAhead = v.len / 2 + 125;
+    const lookAhead = v.len / 2 + 120;
     const dirSign = v.dir === "north" ? -1 : 1;
 
     for (const ai of aiTractors) {
-      if (ai.x < 2360) continue; // Inside yard
-      const dy = (ai.y - v.y) * dirSign;
-      const dx = Math.abs(ai.x - v.x);
-      if (dy > 0 && dy < lookAhead && dx < 62) return true;
+      // Check tractor body
+      if (ai.x > 2330) {
+        const dy = (ai.y - v.y) * dirSign;
+        const dx = Math.abs(ai.x - v.x);
+        if (dy > -15 && dy < lookAhead && dx < 68) return true;
+      }
 
+      // Check 5 sample points along the full length of the coupled trailer (nose to rear bumper)
       if (ai.trailerId) {
         const tr = trailers.find((t) => t.id === ai.trailerId);
-        if (tr && tr.x > 2340) {
-          const tdy = (tr.y - v.y) * dirSign;
-          const tdx = Math.abs(tr.x - v.x);
-          if (tdy > -20 && tdy < lookAhead + 70 && tdx < 74) return true;
+        if (tr) {
+          const tc = Math.cos(tr.angle);
+          const ts = Math.sin(tr.angle);
+          const halfL = WW.Config.TRAILER.length / 2;
+          for (const f of [-1, -0.5, 0, 0.5, 1]) {
+            const px = tr.x + tc * (halfL * f);
+            const py = tr.y + ts * (halfL * f);
+            if (px < 2360) continue;
+            const tdy = (py - v.y) * dirSign;
+            const tdx = Math.abs(px - v.x);
+            if (tdy > -18 && tdy < lookAhead + 25 && tdx < 58) return true;
+          }
         }
       }
     }
     return false;
   }
 
-  // Check if another street vehicle is ahead in the same lane
   function isBlockedByCar(v) {
     const dirSign = v.dir === "north" ? -1 : 1;
-    const safeGap = v.len / 2 + 95;
+    const safeGap = v.len / 2 + 88;
     for (const other of vehicles) {
       if (other === v || other.dir !== v.dir) continue;
       const dy = (other.y - v.y) * dirSign;
@@ -79,7 +134,8 @@ WW.StreetTraffic = (function () {
   }
 
   function update(aiTractors, trailers) {
-    // Pause street spawning if Traffic toggle is OFF
+    roadSignal = computeGateSignal(aiTractors || [], trailers || []);
+
     const trafficOn = !WW.AITractors || WW.AITractors.isTrafficEnabled();
     if (trafficOn) {
       spawnTimerN--;
@@ -87,7 +143,7 @@ WW.StreetTraffic = (function () {
         if (vehicles.filter((v) => v.dir === "north").length < 5) {
           spawnVehicle("north");
         }
-        spawnTimerN = 170 + Math.floor(Math.random() * 210);
+        spawnTimerN = 210 + Math.floor(Math.random() * 230);
       }
 
       spawnTimerS--;
@@ -95,25 +151,28 @@ WW.StreetTraffic = (function () {
         if (vehicles.filter((v) => v.dir === "south").length < 5) {
           spawnVehicle("south");
         }
-        spawnTimerS = 160 + Math.floor(Math.random() * 220);
+        spawnTimerS = 200 + Math.floor(Math.random() * 240);
       }
     }
 
     for (let i = vehicles.length - 1; i >= 0; i--) {
       const v = vehicles[i];
-      const blocked = isBlockedByCar(v) || isBlockedByRig(v, aiTractors || [], trailers || []);
+      const blocked =
+        isStoppedAtRedLight(v) ||
+        isBlockedByCar(v) ||
+        isBlockedByRig(v, aiTractors || [], trailers || []);
+
       if (blocked) {
         v.braking = true;
-        v.speed *= 0.80;
-        if (v.speed < 0.04) v.speed = 0;
+        v.speed *= 0.78;
+        if (v.speed < 0.03) v.speed = 0;
       } else {
         v.braking = false;
-        v.speed += (v.maxSpeed - v.speed) * 0.07;
+        v.speed += (v.maxSpeed - v.speed) * 0.06;
       }
 
       v.y += (v.dir === "north" ? -v.speed : v.speed);
 
-      // Remove once well off-screen
       if (v.dir === "north" && v.y < -140) {
         vehicles.splice(i, 1);
       } else if (v.dir === "south" && v.y > WW.Config.WORLD_H + 140) {
@@ -122,19 +181,16 @@ WW.StreetTraffic = (function () {
     }
   }
 
-  // Helper for AI road tractors: is the Southbound lane clear near the Main Gate?
   function isSouthboundClear(gateY) {
     for (const v of vehicles) {
       if (v.dir !== "south") continue;
-      // Incoming from above (y < gateY) within 320px, or currently passing the gate (up to gateY + 110)
-      if (v.y > gateY - 320 && v.y < gateY + 110) {
+      if (v.y > gateY - 260 && v.y < gateY + 120) {
         return false;
       }
     }
     return true;
   }
 
-  // Helper for AI road tractors: is a street car directly ahead of the tractor on the road?
   function isCarAheadInLane(ai, dir) {
     const dirSign = dir === "north" ? -1 : 1;
     for (const v of vehicles) {
@@ -148,6 +204,10 @@ WW.StreetTraffic = (function () {
     return false;
   }
 
+  function getSignalState() {
+    return roadSignal;
+  }
+
   function getAll() {
     return vehicles;
   }
@@ -155,6 +215,7 @@ WW.StreetTraffic = (function () {
   return {
     update,
     getAll,
+    getSignalState,
     isSouthboundClear,
     isCarAheadInLane
   };
