@@ -347,94 +347,99 @@ WW.Renderer = {
   },
 
   // Beginner Backup Guide Lasers:
-  // - Gold/Yellow straight lasers from each rear corner of the coupled trailer (alignment & width)
-  // - Cyan/White curved/angled lasers from each side of the tractor (shows exact reverse swing direction!)
+  // Shown ONLY on the coupled trailer when backing up — predicts the exact curved path of both rear trailer corners!
   drawBackupLasers(ctx, state) {
     const truck = state.truck;
+    const isBackingUp = truck.speed < -0.01 || (truck.speedNotch || 0) < 0;
+    if (!isBackingUp || !truck.coupledTrailerId) return;
+
+    const coupledTr = state.trailers.find((t) => t.id === truck.coupledTrailerId);
+    if (!coupledTr) return;
+
     const spec = WW.Physics.getTruckSpec(truck);
-    const coupledTr = truck.coupledTrailerId
-      ? state.trailers.find((t) => t.id === truck.coupledTrailerId)
-      : null;
+    const wb = spec.wheelbase || 78;
+    const fwOff = spec.fifthWheelOffset;
+    const trCfg = WW.Config.TRAILER;
+    const trHalfL = trCfg.length / 2;
+    const trHalfW = trCfg.width / 2;
+    const steer = truck.steer || 0;
+
+    // Simulate articulated tractor + trailer backing up to trace the exact soft curve of the trailer's rear corners
+    const steps = 26;
+    const stepDist = 11; // ~286px predicted reverse arc
+    const leftPts = [];
+    const rightPts = [];
+
+    let tx = truck.x;
+    let ty = truck.y;
+    let ta = truck.angle;
+    let trx = coupledTr.x;
+    let try_ = coupledTr.y;
+    let tra = coupledTr.angle;
+
+    // Starting points at rear-left & rear-right corners of trailer
+    leftPts.push({
+      x: trx - Math.cos(tra) * trHalfL - Math.sin(tra) * (-trHalfW),
+      y: try_ - Math.sin(tra) * trHalfL + Math.cos(tra) * (-trHalfW)
+    });
+    rightPts.push({
+      x: trx - Math.cos(tra) * trHalfL - Math.sin(tra) * trHalfW,
+      y: try_ - Math.sin(tra) * trHalfL + Math.cos(tra) * trHalfW
+    });
+
+    for (let i = 0; i < steps; i++) {
+      // Step tractor backward
+      const dAng = (-stepDist / wb) * Math.tan(steer);
+      ta = WW.Physics.normalizeAngle(ta + dAng);
+      tx -= Math.cos(ta) * stepDist;
+      ty -= Math.sin(ta) * stepDist;
+
+      // Step articulated trailer from new fifth-wheel position
+      const fwX = tx + Math.cos(ta) * fwOff;
+      const fwY = ty + Math.sin(ta) * fwOff;
+      const axX = trx + Math.cos(tra) * trCfg.axleOffset;
+      const axY = try_ + Math.sin(tra) * trCfg.axleOffset;
+
+      let nextTra = Math.atan2(fwY - axY, fwX - axX);
+      const diff = WW.Physics.normalizeAngle(nextTra - ta);
+      if (Math.abs(diff) > 1.24) break; // Stop laser at jackknife limit
+
+      tra = nextTra;
+      trx = fwX - Math.cos(tra) * trCfg.kingpinOffset;
+      try_ = fwY - Math.sin(tra) * trCfg.kingpinOffset;
+
+      leftPts.push({
+        x: trx - Math.cos(tra) * trHalfL - Math.sin(tra) * (-trHalfW),
+        y: try_ - Math.sin(tra) * trHalfL + Math.cos(tra) * (-trHalfW)
+      });
+      rightPts.push({
+        x: trx - Math.cos(tra) * trHalfL - Math.sin(tra) * trHalfW,
+        y: try_ - Math.sin(tra) * trHalfL + Math.cos(tra) * trHalfW
+      });
+    }
 
     ctx.save();
-
-    // 1. TRACTOR REVERSE-PATH LASERS (left & right sides of tractor, curving with steering angle!)
-    const tHalfW = spec.width / 2;
-    const tRear = spec.length / 2;
-    const steps = 18;
-    const stepDist = 13; // ~234px total laser reach behind tractor
-    const steer = truck.steer || 0;
-    const wb = spec.wheelbase || 78;
-
-    for (const side of [-tHalfW, tHalfW]) {
+    for (const pts of [leftPts, rightPts]) {
+      if (pts.length < 2) continue;
       ctx.beginPath();
-      let sx = truck.x;
-      let sy = truck.y;
-      let sa = truck.angle;
-
-      // Start at rear-left / rear-right corner of tractor
-      const startX = sx - Math.cos(sa) * tRear - Math.sin(sa) * side;
-      const startY = sy - Math.sin(sa) * tRear + Math.cos(sa) * side;
-      ctx.moveTo(startX, startY);
-
-      for (let i = 0; i < steps; i++) {
-        // Simulate backing up stepDist pixels
-        const dAng = (-stepDist / wb) * Math.tan(steer);
-        sa += dAng;
-        sx -= Math.cos(sa) * stepDist;
-        sy -= Math.sin(sa) * stepDist;
-        const px = sx - Math.cos(sa) * tRear - Math.sin(sa) * side;
-        const py = sy - Math.sin(sa) * tRear + Math.cos(sa) * side;
-        ctx.lineTo(px, py);
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
       }
 
-      // Soft outer glow + crisp inner beam (high-contrast cyan-white)
-      ctx.strokeStyle = "rgba(0, 229, 255, 0.30)";
-      ctx.lineWidth = 6;
+      // Soft outer glow
+      ctx.strokeStyle = "rgba(255, 202, 40, 0.30)";
+      ctx.lineWidth = 6.5;
       ctx.setLineDash([]);
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(132, 255, 255, 0.92)";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 6]);
+      // Crisp dashed gold laser curve
+      ctx.strokeStyle = "rgba(255, 238, 88, 0.95)";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([10, 6]);
       ctx.stroke();
     }
     ctx.setLineDash([]);
-
-    // 2. TRAILER REAR-ALIGNMENT LASERS (straight back from left & right sides of coupled trailer)
-    if (coupledTr) {
-      const trLen = WW.Config.TRAILER.length;
-      const trHalfW = WW.Config.TRAILER.width / 2;
-      const cosR = Math.cos(coupledTr.angle);
-      const sinR = Math.sin(coupledTr.angle);
-      const laserLen = 360; // Long enough to reach cleanly into dock doors & gravel stalls
-
-      for (const side of [-trHalfW, trHalfW]) {
-        const rx = coupledTr.x - cosR * (trLen / 2) - sinR * side;
-        const ry = coupledTr.y - sinR * (trLen / 2) + cosR * side;
-        const ex = rx - cosR * laserLen;
-        const ey = ry - sinR * laserLen;
-
-        // Soft outer glow
-        ctx.strokeStyle = "rgba(255, 202, 40, 0.28)";
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.moveTo(rx, ry);
-        ctx.lineTo(ex, ey);
-        ctx.stroke();
-
-        // Crisp dashed gold laser beam
-        ctx.strokeStyle = "rgba(255, 238, 88, 0.95)";
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([12, 7]);
-        ctx.beginPath();
-        ctx.moveTo(rx, ry);
-        ctx.lineTo(ex, ey);
-        ctx.stroke();
-      }
-      ctx.setLineDash([]);
-    }
-
     ctx.restore();
   },
 
