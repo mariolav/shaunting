@@ -3,7 +3,7 @@ window.WW = window.WW || {};
 
 WW.Config = {
   WORLD_W: 2660,
-  WORLD_H: 1900,
+  WORLD_H: 2280, // Extra 380px open turnaround room at the bottom of the yard
   YARD_EAST_X: 2384,    // East perimeter fence line
   ASPHALT_SPLIT_Y: 820, // North = Paved Terminal, South = Unpaved Gravel Back Yard
 
@@ -138,9 +138,9 @@ WW.Config = {
     { x: 60, y: 540 }, { x: 2320, y: 410 }, { x: 2320, y: 630 },
     { x: 60, y: 830 }, { x: 2340, y: 830 },
     // Gravel parking yard perimeter (West, East & South fence)
-    { x: 60, y: 1150 }, { x: 60, y: 1500 }, { x: 60, y: 1840 },
-    { x: 2340, y: 1150 }, { x: 2340, y: 1500 }, { x: 2340, y: 1840 },
-    { x: 750, y: 1850 }, { x: 1200, y: 1850 }, { x: 1650, y: 1850 }
+    { x: 60, y: 1150 }, { x: 60, y: 1550 }, { x: 60, y: 1920 }, { x: 60, y: 2220 },
+    { x: 2340, y: 1150 }, { x: 2340, y: 1550 }, { x: 2340, y: 1920 }, { x: 2340, y: 2220 },
+    { x: 750, y: 2230 }, { x: 1200, y: 2230 }, { x: 1650, y: 2230 }
   ],
 
   // Generate 10 Dock Doors (North — tighter, realistic spacing)

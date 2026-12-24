@@ -7,16 +7,13 @@ WW.Audio = (function () {
   let started = false;
   let engineVolume = 1.50; // Louder default presence
 
-  // Player Tractor Heavy Diesel ("Cat Ronroneo" idle + strong throttle roar)
-  let pSubOsc = null;       // Deep 32Hz crankshaft fundamental
-  let pGrowlOsc = null;     // 64Hz warm 2nd harmonic (filtered triangle for throaty diesel body)
-  let pGrowlFilter = null;
-  let pNoiseFilter = null;  // Filtered brown noise for exhaust/combustion rumble
-  let pChugLfo = null;      // Rhythmic cylinder firing pulse ("ronroneo" purr)
+  // Player Tractor Smooth Deep Diesel (same clean architecture as AI trucks, slightly louder)
+  let pSubOsc = null;       // Deep 29Hz crankshaft fundamental (sine)
+  let pGrowlOsc = null;     // 58Hz warm 2nd harmonic (triangle)
+  let pFilter = null;       // Single warm lowpass filter (eliminates all scratchiness)
+  let pChugLfo = null;      // Gentle rhythmic diesel purr ("ronroneo")
   let pChugDepth = null;
   let pEngineMaster = null; // Master gain for player engine
-  let pThrottleGain = null; // Extra exhaust roar when stepping on the gas
-  let pThrottleFilter = null;
 
   // AI Road Tractor Deep Diesel (louder & more present)
   let aiSubOsc = null;
@@ -68,82 +65,50 @@ WW.Audio = (function () {
     if (!AudioCtx) return;
     ctx = new AudioCtx();
 
-    // --- 1. Player Tractor Heavy Cat-Style Diesel ---
-    pEngineMaster = ctx.createGain();
-    pEngineMaster.gain.value = enabled ? 0.28 * engineVolume : 0.0;
-    pEngineMaster.connect(ctx.destination);
-
-    // A) Deep crankshaft sub-bass (smooth sine)
-    pSubOsc = ctx.createOscillator();
-    pSubOsc.type = "sine";
-    pSubOsc.frequency.value = 32;
-    const subGain = ctx.createGain();
-    subGain.gain.value = 0.52;
-    pSubOsc.connect(subGain);
-    subGain.connect(pEngineMaster);
-    pSubOsc.start();
-
-    // B) Warm throaty diesel body (heavily lowpassed triangle — NO motorcycle buzz!)
-    pGrowlOsc = ctx.createOscillator();
-    pGrowlOsc.type = "triangle";
-    pGrowlOsc.frequency.value = 64;
-    pGrowlFilter = ctx.createBiquadFilter();
-    pGrowlFilter.type = "lowpass";
-    pGrowlFilter.frequency.value = 130;
-    pGrowlFilter.Q.value = 1.1;
-    const growlGain = ctx.createGain();
-    growlGain.gain.value = 0.36;
-    pGrowlOsc.connect(pGrowlFilter);
-    pGrowlFilter.connect(growlGain);
-    growlGain.connect(pEngineMaster);
-    pGrowlOsc.start();
-
-    // C) Rhythmic combustion rumble (brown noise modulated by cylinder-firing LFO = "Cat ronroneo")
+    // --- 1. Player Tractor Smooth Deep Diesel (matches AI truck smoothness, louder & richer) ---
     const brownSrc = ctx.createBufferSource();
     brownSrc.buffer = createBrownNoiseBuffer(2.5);
     brownSrc.loop = true;
 
-    pNoiseFilter = ctx.createBiquadFilter();
-    pNoiseFilter.type = "lowpass";
-    pNoiseFilter.frequency.value = 135;
-    pNoiseFilter.Q.value = 0.9;
+    const brownGain = ctx.createGain();
+    brownGain.gain.value = 0.42; // Soft warm exhaust body, never scratchy
 
-    const rumbleGain = ctx.createGain();
-    rumbleGain.gain.value = 0.58;
+    pSubOsc = ctx.createOscillator();
+    pSubOsc.type = "sine";
+    pSubOsc.frequency.value = 29;
 
-    // Rhythmic Cat purr LFO (~9.5 Hz at idle -> ~22 Hz under throttle)
+    pGrowlOsc = ctx.createOscillator();
+    pGrowlOsc.type = "triangle";
+    pGrowlOsc.frequency.value = 58;
+
+    // Single warm lowpass filter (same clean tone as AI road tractors)
+    pFilter = ctx.createBiquadFilter();
+    pFilter.type = "lowpass";
+    pFilter.frequency.value = 120;
+    pFilter.Q.value = 0.85;
+
+    pEngineMaster = ctx.createGain();
+    pEngineMaster.gain.value = enabled ? 0.26 * engineVolume : 0.0;
+
+    // Gentle rhythmic diesel purr LFO (8.5 Hz idle -> 18 Hz under throttle)
     pChugLfo = ctx.createOscillator();
     pChugLfo.type = "sine";
-    pChugLfo.frequency.value = 9.5;
+    pChugLfo.frequency.value = 8.5;
     pChugDepth = ctx.createGain();
-    pChugDepth.gain.value = 0.24; // Noticeable rhythmic diesel purr!
+    pChugDepth.gain.value = 0.045;
     pChugLfo.connect(pChugDepth);
-    pChugDepth.connect(rumbleGain.gain);
-    pChugDepth.connect(growlGain.gain);
+    pChugDepth.connect(pEngineMaster.gain);
 
-    brownSrc.connect(pNoiseFilter);
-    pNoiseFilter.connect(rumbleGain);
-    rumbleGain.connect(pEngineMaster);
-
-    // D) Extra Diesel Throttle Roar (kicks in strongly when stepping on the gas!)
-    const throttleNoise = ctx.createBufferSource();
-    throttleNoise.buffer = createBrownNoiseBuffer(2.5);
-    throttleNoise.loop = true;
-
-    pThrottleFilter = ctx.createBiquadFilter();
-    pThrottleFilter.type = "bandpass";
-    pThrottleFilter.frequency.value = 160;
-    pThrottleFilter.Q.value = 0.85;
-
-    pThrottleGain = ctx.createGain();
-    pThrottleGain.gain.value = 0.0;
-
-    throttleNoise.connect(pThrottleFilter);
-    pThrottleFilter.connect(pThrottleGain);
-    pThrottleGain.connect(pEngineMaster);
+    brownSrc.connect(brownGain);
+    brownGain.connect(pFilter);
+    pSubOsc.connect(pFilter);
+    pGrowlOsc.connect(pFilter);
+    pFilter.connect(pEngineMaster);
+    pEngineMaster.connect(ctx.destination);
 
     brownSrc.start();
-    throttleNoise.start();
+    pSubOsc.start();
+    pGrowlOsc.start();
     pChugLfo.start();
 
     // --- 2. AI Road Tractor Deep Cat-Style Diesel (louder & richer) ---
@@ -222,25 +187,17 @@ WW.Audio = (function () {
     if (!started || !ctx || !enabled) return;
     const absSpeed = Math.abs(speed);
     const load = throttle ? 1.0 : 0.0;
-    const rpm = Math.min(1, absSpeed / 2.2 + (throttle ? 0.25 : 0));
+    const rpm = Math.min(1, absSpeed / 2.2 + (throttle ? 0.22 : 0));
 
-    // Deep, rhythmic Cat-diesel pitch & purr curve
-    pSubOsc.frequency.setTargetAtTime(31 + rpm * 22, ctx.currentTime, 0.10);
-    pGrowlOsc.frequency.setTargetAtTime(62 + rpm * 44, ctx.currentTime, 0.10);
-    pGrowlFilter.frequency.setTargetAtTime(125 + rpm * 155 + load * 65, ctx.currentTime, 0.10);
-    pNoiseFilter.frequency.setTargetAtTime(130 + rpm * 170 + load * 75, ctx.currentTime, 0.10);
+    // Smooth, deep diesel pitch & warm lowpass sweep (same clean tone as AI trucks, louder!)
+    pSubOsc.frequency.setTargetAtTime(28 + rpm * 20, ctx.currentTime, 0.10);
+    pGrowlOsc.frequency.setTargetAtTime(56 + rpm * 40, ctx.currentTime, 0.10);
+    pFilter.frequency.setTargetAtTime(115 + rpm * 135 + load * 45, ctx.currentTime, 0.10);
+    pChugLfo.frequency.setTargetAtTime(8.5 + rpm * 10.5, ctx.currentTime, 0.10);
 
-    // Rhythmic cylinder-firing purr ("ronroneo"): 9.5 Hz idle -> 21 Hz under load
-    pChugLfo.frequency.setTargetAtTime(9.5 + rpm * 11.5, ctx.currentTime, 0.10);
-
-    // Step on the gas -> noticeably louder, deeper diesel surge!
-    const baseMaster = 0.26 + rpm * 0.18 + load * 0.14;
+    // Louder, fuller diesel surge when stepping on the gas
+    const baseMaster = 0.24 + rpm * 0.20 + load * 0.12;
     pEngineMaster.gain.setTargetAtTime(baseMaster * engineVolume, ctx.currentTime, 0.10);
-
-    // Extra exhaust/turbo roar when stepping on the diesel pedal
-    const roarLevel = load > 0 ? (0.35 + rpm * 0.45) : (absSpeed > 0.2 ? 0.10 : 0.0);
-    pThrottleFilter.frequency.setTargetAtTime(145 + rpm * 180, ctx.currentTime, 0.10);
-    pThrottleGain.gain.setTargetAtTime(roarLevel, ctx.currentTime, 0.09);
 
     // Gentle player backup alarm
     if (speed < -0.10) {

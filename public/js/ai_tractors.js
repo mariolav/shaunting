@@ -319,23 +319,39 @@ WW.AITractors = (function () {
         continue;
       }
 
-      // 3. Yield to player shunt truck
+      // 3. Smart Right-of-Way & Manoeuvring Around Player
       const isReversing = ai.state === "backing";
       const isStoppedState = ai.state === "dropping" || ai.state === "gate_in_wait" || ai.state === "gate_out_wait";
+      const canBypass = ai.state === "entering" || ai.state === "pull_out" || ai.state === "office_leaving";
+      const playerBacking = !!(playerTruck && playerTruck.speed < -0.04);
+
       if (!isStoppedState && isPathBlocked(ai, tr, playerTruck, trailers, isReversing)) {
         const dPlayer = playerTruck ? Math.hypot(ai.x - playerTruck.x, ai.y - playerTruck.y) : 800;
-        if (!ai.yielding && Math.abs(ai.speed) > 0.25) {
-          const prox = Math.max(0.15, 1 - dPlayer / 1500);
-          WW.Audio.playAirBrake(0.22 * prox, true);
+
+        // A) If player is actively backing up a trailer, wait quietly and let them finish (no horn!)
+        if (playerBacking || !canBypass || dPlayer < 105) {
+          if (!ai.yielding && Math.abs(ai.speed) > 0.25) {
+            const prox = Math.max(0.15, 1 - dPlayer / 1500);
+            WW.Audio.playAirBrake(0.20 * prox, true);
+          }
+          ai.yielding = true;
+          ai.speed *= 0.72;
+          if (Math.abs(ai.speed) < 0.04) ai.speed = 0;
+          continue;
         }
-        ai.yielding = true;
-        ai.hornTimer = (ai.hornTimer || 0) + 1;
-        // Blow highway air horn if player is in the way!
-        if (ai.hornTimer === 240 || (ai.hornTimer > 240 && (ai.hornTimer - 240) % 480 === 0)) {
-          WW.Audio.playAIHorn(dPlayer);
-        }
-        ai.speed *= 0.72;
-        if (Math.abs(ai.speed) < 0.04) ai.speed = 0;
+
+        // B) Otherwise, steer smoothly AROUND the player instead of stopping & blowing the horn!
+        ai.yielding = false;
+        const perpX = -Math.sin(ai.angle);
+        const perpY = Math.cos(ai.angle);
+        // Pick the side with more open room away from the player
+        const toPlayerSide = (playerTruck.x - ai.x) * perpX + (playerTruck.y - ai.y) * perpY;
+        const passDir = toPlayerSide >= 0 ? -1 : 1;
+        const bypassX = Math.max(180, Math.min((WW.Config.YARD_EAST_X || 2384) - 140, ai.x + Math.cos(ai.angle) * 180 + perpX * passDir * 155));
+        const bypassY = Math.max(240, Math.min(WW.Config.WORLD_H - 140, ai.y + Math.sin(ai.angle) * 180 + perpY * passDir * 155));
+
+        driveForwardToward(ai, bypassX, bypassY, 1.05);
+        if (tr) updateCoupledTrailer(ai, tr);
         continue;
       }
       ai.yielding = false;
