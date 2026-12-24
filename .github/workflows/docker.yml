@@ -28,4 +28,4 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/mariolav/shaunting:latest
+          tags: ghcr.io/mariolav/shunting:latest
