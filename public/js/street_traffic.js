@@ -62,7 +62,7 @@ WW.StreetTraffic = (function () {
       // Any trailer still sticking out across the outside road
       if (ai.trailerId) {
         const tr = trailers.find((t) => t.id === ai.trailerId);
-        if (tr && tr.x > 2280 && Math.abs(tr.y - gateY) < 220) {
+        if (tr && tr.x > 2310 && Math.abs(tr.y - gateY) < 200) {
           return "red";
         }
       }
@@ -70,22 +70,16 @@ WW.StreetTraffic = (function () {
     return "green";
   }
 
-  // Stop at the Main Gate red signal line (before entering the gate intersection)
+  // Stop oncoming SOUTHBOUND cars at the Main Gate red signal line.
+  // (Northbound cars ahead of an approaching tractor keep going so they never trap the tractor;
+  // northbound cars behind a turning tractor naturally stop via isBlockedByRig.)
   function isStoppedAtRedLight(v) {
     if (roadSignal !== "red") return false;
+    if (v.dir !== "south") return false;
     const gateY = WW.Config.GATE.y;
-    if (v.dir === "south") {
-      // Stop line is at gateY - 105 (cars approaching from above stop cleanly before the driveway)
-      const stopY = gateY - 105;
-      const dist = stopY - (v.y + v.len / 2);
-      if (dist > -12 && dist < 115) return true;
-    } else {
-      // Northbound stop line is at gateY + 115
-      const stopY = gateY + 115;
-      const dist = (v.y - v.len / 2) - stopY;
-      if (dist > -12 && dist < 115) return true;
-    }
-    return false;
+    const stopY = gateY - 105;
+    const dist = stopY - (v.y + v.len / 2);
+    return dist > -12 && dist < 115;
   }
 
   // Full multi-point check along both the AI tractor AND the entire 53' trailer so no car EVER goes under a trailer!
