@@ -182,8 +182,13 @@ WW.StreetTraffic = (function () {
   }
 
   function isSouthboundClear(gateY) {
+    const stopBarY = gateY - 104;
     for (const v of vehicles) {
       if (v.dir !== "south") continue;
+      // Ignore cars that are safely stopped behind the red-light stop bar (prevents deadlock!)
+      const stoppedBehindBar = (v.y + v.len / 2) <= stopBarY + 14 && v.speed < 0.25;
+      if (stoppedBehindBar) continue;
+      // Block only if a car is actively moving toward the gate OR already inside the gate intersection
       if (v.y > gateY - 260 && v.y < gateY + 120) {
         return false;
       }
